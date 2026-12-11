@@ -83,6 +83,8 @@ function ceilDiv(a: bigint, b: bigint): bigint {
 const coins = new Map<Pubkey, CoinTape>();
 /** [mint, createdSlot] in creation order; pruned from the front by slot. */
 const young: Array<[Pubkey, number]> = [];
+/** Index of the first not-yet-pruned entry in `young` (avoids shifting the array). */
+let youngHead = 0;
 const held = new Map<Pubkey, Held>();
 const probes = new Map<Pubkey, { stage: 0 | 1 }>();
 /** Mints with a sell sent and not yet known resolved. */
@@ -253,12 +255,14 @@ await runBot({
     // --- main entries ---
     let free = state.freeCashLamports();
     let openPos = state.committedPositionCount();
-    while (young.length > 0 && slot - young[0]![1] > MAX_AGE_SLOTS) {
-      const [m0] = young.shift()!;
+    while (youngHead < young.length && slot - young[youngHead]![1] > MAX_AGE_SLOTS) {
+      const [m0] = young[youngHead]!;
+      youngHead += 1;
       const cc = coins.get(m0);
       if (cc !== undefined && !cc.done) cc.done = true;
     }
-    for (const [mint] of young) {
+    for (let yi = youngHead; yi < young.length; yi += 1) {
+      const [mint] = young[yi]!;
       if (orders.length >= cap) break;
       const c = coins.get(mint)!;
       if (c.done || c.complete) continue;
